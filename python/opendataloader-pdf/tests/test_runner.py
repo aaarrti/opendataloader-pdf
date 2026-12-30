@@ -1,7 +1,7 @@
 """Unit tests for runner.py error-handling behaviour.
 
-Regression: when the JAR fails, the streaming branch already wrote the
-JAR's stdout to the console live, so the except handler must not re-emit
+Regression: when the CLI fails, the streaming branch already wrote the
+CLI's stdout to the console live, so the except handler must not re-emit
 the captured copy. The quiet branch, conversely, has not surfaced anything
 yet and is allowed to print the captured streams — but only once
 (``CalledProcessError.output`` and ``.stdout`` are the same attribute).
@@ -22,35 +22,20 @@ import pytest
 from opendataloader_pdf import runner
 
 
-class _FakeAsFile:
-    def __init__(self, path):
-        self._path = path
-
-    def __enter__(self):
-        return self._path
-
-    def __exit__(self, *_args):
-        return False
-
-
 @pytest.fixture
-def patched_jar(monkeypatch, tmp_path):
-    """Bypass the real resources lookup so run_jar reaches subprocess."""
-    fake_jar = tmp_path / "opendataloader-pdf-cli.jar"
-    fake_jar.write_bytes(b"")
-    fake_traversable = MagicMock()
-    fake_traversable.joinpath = lambda *_a, **_kw: fake_jar
-    monkeypatch.setattr(runner.resources, "files", lambda _pkg: fake_traversable)
-    monkeypatch.setattr(runner.resources, "as_file", lambda p: _FakeAsFile(p))
+def patched_binary(monkeypatch, tmp_path):
+    binary = tmp_path / "opendataloader-pdf"
+    monkeypatch.setenv("OPENDATALOADER_PDF_BINARY", str(binary))
+    return binary
 
 
-def test_streaming_failure_does_not_duplicate_output(monkeypatch, capsys, patched_jar):
-    """Streaming mode prints JAR output live; the except handler must not
+def test_streaming_failure_does_not_duplicate_output(monkeypatch, capsys, patched_binary):
+    """Streaming mode prints CLI output live; the except handler must not
     re-emit the captured copy on stderr."""
-    jar_output = "Invalid page range format: '-10'\nusage: [options] ...\n"
+    cli_output = "Invalid page range format: '-10'\nusage: [options] ...\n"
 
     fake_process = MagicMock()
-    fake_process.stdout = iter([jar_output])
+    fake_process.stdout = iter([cli_output])
     fake_process.wait.return_value = 2
     fake_process.__enter__ = lambda self: self
     fake_process.__exit__ = lambda self, *_a: False
@@ -58,10 +43,10 @@ def test_streaming_failure_does_not_duplicate_output(monkeypatch, capsys, patche
     monkeypatch.setattr(runner.subprocess, "Popen", lambda *_a, **_kw: fake_process)
 
     with pytest.raises(subprocess.CalledProcessError):
-        runner.run_jar(["--bogus"], quiet=False)
+        runner.run_native(["--bogus"], quiet=False)
 
     captured = capsys.readouterr()
-    # JAR text appears exactly once: the live streaming write.
+    # CLI text appears exactly once: the live streaming write.
     assert "Invalid page range format" in captured.out
     assert captured.out.count("usage: [options]") == 1
     # The except handler did NOT re-emit the captured copy on stderr.
@@ -72,32 +57,32 @@ def test_streaming_failure_does_not_duplicate_output(monkeypatch, capsys, patche
     assert "Return code: 2" in captured.err
 
 
-def test_quiet_success_relays_stdout_but_not_stderr(monkeypatch, capsys, patched_jar):
-    """Quiet mode must relay the JAR's stdout (--to-stdout payload, folder
-    summary line) to the caller while still suppressing the JAR's log
+def test_quiet_success_relays_stdout_but_not_stderr(monkeypatch, capsys, patched_binary):
+    """Quiet mode must relay the CLI's stdout (--to-stdout payload, folder
+    summary line) to the caller while still suppressing the CLI's log
     stream (stderr). Regression: --quiet + --to-stdout produced no output,
     breaking pipe consumers."""
     result = subprocess.CompletedProcess(
-        args=["java", "-jar", "fake.jar"],
+        args=["opendataloader-pdf"],
         returncode=0,
         stdout="extracted text payload\n",
         stderr="[INFO] java log noise\n",
     )
     monkeypatch.setattr(runner.subprocess, "run", MagicMock(return_value=result))
 
-    returned = runner.run_jar(["doc.pdf", "--quiet", "--to-stdout"], quiet=True)
+    returned = runner.run_native(["doc.pdf", "--quiet", "--to-stdout"], quiet=True)
 
     captured = capsys.readouterr()
     # Payload reaches the caller's stdout exactly once.
     assert captured.out.count("extracted text payload") == 1
-    # The JAR's log stream stays suppressed (that is what quiet means).
+    # The CLI's log stream stays suppressed (that is what quiet means).
     assert "java log noise" not in captured.out
     assert "java log noise" not in captured.err
     # Return value is unchanged for library callers.
     assert returned == "extracted text payload\n"
 
 
-def test_quiet_relays_through_stdout_buffer_byte_path(monkeypatch, patched_jar):
+def test_quiet_relays_through_stdout_buffer_byte_path(monkeypatch, patched_binary):
     """The production CLI writes the relayed payload through
     ``sys.stdout.buffer`` (bytes), not the ``sys.stdout.write`` (str)
     fallback. ``capsys`` replaces ``sys.stdout`` with an object whose
@@ -108,7 +93,7 @@ def test_quiet_relays_through_stdout_buffer_byte_path(monkeypatch, patched_jar):
     """
     payload = "héllo 한글 payload\n"  # non-ASCII: exercises the utf-8 encode
     result = subprocess.CompletedProcess(
-        args=["java", "-jar", "fake.jar"],
+        args=["opendataloader-pdf"],
         returncode=0,
         stdout=payload,
         stderr="[INFO] java log noise\n",
@@ -116,12 +101,12 @@ def test_quiet_relays_through_stdout_buffer_byte_path(monkeypatch, patched_jar):
     monkeypatch.setattr(runner.subprocess, "run", MagicMock(return_value=result))
 
     # Fake stdout with a real binary buffer, mirroring a genuine TextIOWrapper
-    # (hasattr(sys.stdout, "buffer") is True), so run_jar takes the byte path.
+    # (hasattr(sys.stdout, "buffer") is True), so run_native takes the byte path.
     fake_stdout = MagicMock()
     fake_stdout.buffer = io.BytesIO()
     monkeypatch.setattr(runner.sys, "stdout", fake_stdout)
 
-    returned = runner.run_jar(["doc.pdf", "--quiet", "--to-stdout"], quiet=True)
+    returned = runner.run_native(["doc.pdf", "--quiet", "--to-stdout"], quiet=True)
 
     written = fake_stdout.buffer.getvalue()
     # Byte path was taken: payload written as UTF-8 exactly once, intact.
@@ -129,24 +114,24 @@ def test_quiet_relays_through_stdout_buffer_byte_path(monkeypatch, patched_jar):
     assert written.decode("utf-8") == payload
     # The str fallback branch was NOT used.
     fake_stdout.write.assert_not_called()
-    fake_stdout.buffer.flush()  # buffer is flushed by run_jar; no error
+    fake_stdout.buffer.flush()  # buffer is flushed by run_native; no error
     # Return value is unchanged for library callers.
     assert returned == payload
 
 
-def test_quiet_failure_prints_captured_streams_once(monkeypatch, capsys, patched_jar):
+def test_quiet_failure_prints_captured_streams_once(monkeypatch, capsys, patched_binary):
     """Quiet mode captures output, so the except handler surfaces it — but
     must avoid the old bug where Output and Stdout (aliases) both printed."""
     error = subprocess.CalledProcessError(
         returncode=2,
-        cmd=["java", "-jar", "fake.jar"],
+        cmd=["opendataloader-pdf"],
         output="captured stdout text",
         stderr="captured stderr text",
     )
     monkeypatch.setattr(runner.subprocess, "run", MagicMock(side_effect=error))
 
     with pytest.raises(subprocess.CalledProcessError):
-        runner.run_jar(["--bogus"], quiet=True)
+        runner.run_native(["--bogus"], quiet=True)
 
     err = capsys.readouterr().err
     assert err.count("captured stdout text") == 1
@@ -159,11 +144,8 @@ def test_quiet_failure_prints_captured_streams_once(monkeypatch, capsys, patched
     assert "Return code: 2" in err
 
 
-_JAVA_OPTION_VARS = ("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
-
-
 def _capture_command(monkeypatch):
-    """Record the command and environment that run_jar passes to subprocess.run."""
+    """Record the command and environment that run_native passes to subprocess.run."""
     seen = {}
 
     def fake_run(command, **kwargs):
@@ -175,55 +157,50 @@ def _capture_command(monkeypatch):
     return seen
 
 
-@pytest.fixture
-def no_java_options(monkeypatch):
-    for name in _JAVA_OPTION_VARS:
-        monkeypatch.delenv(name, raising=False)
-
-
-def test_passes_runtime_temp_dir_to_java(monkeypatch, patched_jar, no_java_options):
-    """The JVM does not read TMPDIR. Java must use the temporary folder of this
-    Python runtime, so that a writable TMPDIR is enough (#785)."""
+def test_passes_runtime_temp_dir_to_cli(monkeypatch, patched_binary):
     seen = _capture_command(monkeypatch)
 
-    runner.run_jar(["input.pdf"], quiet=True)
+    runner.run_native(["input.pdf"], quiet=True)
 
     command = seen["command"]
-    option = f"-Djava.io.tmpdir={tempfile.gettempdir()}"
-    assert option in command, command
-    assert command.index(option) < command.index("-jar"), command
+    assert command[0] == str(patched_binary)
+    assert f"-Djava.io.tmpdir={tempfile.gettempdir()}" in command[1:-1]
+    assert command[-1] == "input.pdf"
 
 
-@pytest.mark.parametrize("name", _JAVA_OPTION_VARS)
-def test_keeps_user_java_tmpdir(monkeypatch, patched_jar, no_java_options, name):
-    """A command-line option wins over JAVA_TOOL_OPTIONS and JDK_JAVA_OPTIONS.
-    If the user set java.io.tmpdir there, the runner must not override it."""
-    monkeypatch.setenv(name, "-Xmx1g -Djava.io.tmpdir=/user/choice")
+@pytest.mark.parametrize("windows, name", [
+    (False, "opendataloader-pdf"),
+    (True, "opendataloader-pdf.exe"),
+])
+def test_finds_binary_beside_module(monkeypatch, tmp_path, windows, name):
+    monkeypatch.delenv("OPENDATALOADER_PDF_BINARY", raising=False)
+    monkeypatch.setattr(runner, "__file__", str(tmp_path / "runner.py"))
+    monkeypatch.setattr(runner, "_ON_WINDOWS", windows)
     seen = _capture_command(monkeypatch)
 
-    runner.run_jar(["input.pdf"], quiet=True)
+    runner.run_native(["input.pdf"], quiet=True)
 
-    assert not any(arg.startswith("-Djava.io.tmpdir=") for arg in seen["command"]), seen["command"]
+    assert seen["command"][0] == str(tmp_path / name)
 
 
-def test_quiet_forwards_timeout_to_subprocess_run(monkeypatch, patched_jar):
+def test_quiet_forwards_timeout_to_subprocess_run(monkeypatch, patched_binary):
     """The bound must reach ``subprocess.run``, which is what actually kills
-    the JVM. Default stays ``None`` so existing callers wait exactly as
+    the native process. Default stays ``None`` so existing callers wait exactly as
     before."""
     result = subprocess.CompletedProcess(
-        args=["java", "-jar", "fake.jar"], returncode=0, stdout="", stderr=""
+        args=["opendataloader-pdf"], returncode=0, stdout="", stderr=""
     )
     fake_run = MagicMock(return_value=result)
     monkeypatch.setattr(runner.subprocess, "run", fake_run)
 
-    runner.run_jar(["doc.pdf"], quiet=True, timeout=12.5)
+    runner.run_native(["doc.pdf"], quiet=True, timeout=12.5)
     assert fake_run.call_args.kwargs["timeout"] == 12.5
 
-    runner.run_jar(["doc.pdf"], quiet=True)
+    runner.run_native(["doc.pdf"], quiet=True)
     assert fake_run.call_args.kwargs["timeout"] is None
 
 
-def test_quiet_timeout_is_reported_and_reraised(monkeypatch, capsys, patched_jar):
+def test_quiet_timeout_is_reported_and_reraised(monkeypatch, capsys, patched_binary):
     """A timeout must be distinguishable from a crash in the caller's logs,
     and must propagate: swallowing it would report a truncated conversion as
     a successful one."""
@@ -234,7 +211,7 @@ def test_quiet_timeout_is_reported_and_reraised(monkeypatch, capsys, patched_jar
     )
 
     with pytest.raises(subprocess.TimeoutExpired):
-        runner.run_jar(["doc.pdf"], quiet=True, timeout=3)
+        runner.run_native(["doc.pdf"], quiet=True, timeout=3)
 
     err = capsys.readouterr().err
     assert "timed out after 3s" in err
@@ -242,9 +219,9 @@ def test_quiet_timeout_is_reported_and_reraised(monkeypatch, capsys, patched_jar
     assert "Error running opendataloader-pdf CLI." not in err
 
 
-def test_streaming_timeout_kills_the_jvm(monkeypatch, patched_jar):
+def test_streaming_timeout_kills_the_jvm(monkeypatch, patched_binary):
     """Streaming mode blocks on the pipe, so the timeout is applied to the
-    process and the relay runs on a helper thread: a JVM that stops emitting
+    process and the relay runs on a helper thread: a native process that stops emitting
     lines is still killed rather than waited on forever."""
     fake_process = MagicMock()
     fake_process.stdout = iter(["[INFO] parsing page 1\n"])
@@ -257,15 +234,15 @@ def test_streaming_timeout_kills_the_jvm(monkeypatch, patched_jar):
     monkeypatch.setattr(runner.subprocess, "Popen", lambda *_a, **_kw: fake_process)
 
     with pytest.raises(subprocess.TimeoutExpired) as excinfo:
-        runner.run_jar(["doc.pdf"], quiet=False, timeout=5)
+        runner.run_native(["doc.pdf"], quiet=False, timeout=5)
 
     # The JVM is killed, not left running behind a raised exception.
     fake_process.kill.assert_called_once()
-    # Whatever the JAR had already emitted is attached, not discarded.
+    # Whatever the CLI had already emitted is attached, not discarded.
     assert b"parsing page 1" in (excinfo.value.output or b"")
 
 
-def test_streaming_timeout_output_is_bytes_like_subprocess_run(monkeypatch, patched_jar):
+def test_streaming_timeout_output_is_bytes_like_subprocess_run(monkeypatch, patched_binary):
     """``TimeoutExpired.output`` is documented as "always bytes when any output
     was captured regardless of the text=True setting", which is what quiet
     mode gets from ``subprocess.run``. Streaming mode must match, so a caller
@@ -281,12 +258,12 @@ def test_streaming_timeout_output_is_bytes_like_subprocess_run(monkeypatch, patc
     monkeypatch.setattr(runner.subprocess, "Popen", lambda *_a, **_kw: fake_process)
 
     with pytest.raises(subprocess.TimeoutExpired) as excinfo:
-        runner.run_jar(["doc.pdf"], quiet=False, timeout=5)
+        runner.run_native(["doc.pdf"], quiet=False, timeout=5)
 
     assert excinfo.value.output == "[INFO] página 1\n".encode("utf-8")
 
 
-def test_streaming_without_timeout_keeps_the_inline_read(monkeypatch, patched_jar):
+def test_streaming_without_timeout_keeps_the_inline_read(monkeypatch, patched_binary):
     """Default behaviour is unchanged: no helper thread, and ``wait()`` is
     called without a bound."""
     fake_process = MagicMock()
@@ -299,21 +276,21 @@ def test_streaming_without_timeout_keeps_the_inline_read(monkeypatch, patched_ja
     no_threads = MagicMock()
     monkeypatch.setattr(runner.threading, "Thread", no_threads)
 
-    returned = runner.run_jar(["doc.pdf"], quiet=False)
+    returned = runner.run_native(["doc.pdf"], quiet=False)
 
     assert returned == "line one\nline two\n"
     no_threads.assert_not_called()
     fake_process.wait.assert_called_once_with()
 
 
-def test_streaming_success_waits_for_the_full_relay(monkeypatch, patched_jar):
-    """A bounded run that SUCCEEDS must still return everything the JAR wrote.
+def test_streaming_success_waits_for_the_full_relay(monkeypatch, patched_binary):
+    """A bounded run that SUCCEEDS must still return everything the CLI wrote.
 
     The JVM can exit while the pipe still holds buffered output, and relaying it
     onward can outlast the relay-join bound when the parent's stdout is slow.
     Cutting the join short there would silently truncate the return value --
     including a ``--to-stdout`` payload -- which is worse than the wait it saves.
-    The timeout bounds the JVM; once the JVM is gone the relay runs to EOF.
+    The timeout bounds the native process; once the native process is gone the relay runs to EOF.
     """
 
     def slow_lines():
@@ -329,7 +306,7 @@ def test_streaming_success_waits_for_the_full_relay(monkeypatch, patched_jar):
     fake_process.__exit__ = lambda self, *_a: False
     monkeypatch.setattr(runner.subprocess, "Popen", lambda *_a, **_kw: fake_process)
 
-    returned = runner.run_jar(["doc.pdf"], quiet=False, timeout=30)
+    returned = runner.run_native(["doc.pdf"], quiet=False, timeout=30)
 
     # Nothing may be dropped: the tail arrived after the join bound elapsed.
     assert returned == "first line\nlast line\n"
@@ -342,13 +319,13 @@ class _BrokenStdout:
         raise BrokenPipeError(32, "Broken pipe")
 
 
-def test_streaming_relay_error_propagates_instead_of_truncating(monkeypatch, patched_jar):
+def test_streaming_relay_error_propagates_instead_of_truncating(monkeypatch, patched_binary):
     """A bounded run must not report success when relaying the output failed.
 
     Without a timeout the relay runs inline, so a write error such as
     ``BrokenPipeError`` reaches the caller. With a timeout it runs on a helper
     thread, where an uncaught exception only ends the thread -- and
-    ``run_jar`` would then return the lines relayed so far as a complete,
+    ``run_native`` would then return the lines relayed so far as a complete,
     successful result.
     """
     fake_process = MagicMock()
@@ -360,10 +337,10 @@ def test_streaming_relay_error_propagates_instead_of_truncating(monkeypatch, pat
     monkeypatch.setattr(runner.sys, "stdout", _BrokenStdout())
 
     with pytest.raises(BrokenPipeError):
-        runner.run_jar(["doc.pdf"], quiet=False, timeout=30)
+        runner.run_native(["doc.pdf"], quiet=False, timeout=30)
 
 
-def test_streaming_relay_error_does_not_wait_out_the_timeout(monkeypatch, patched_jar):
+def test_streaming_relay_error_does_not_wait_out_the_timeout(monkeypatch, patched_binary):
     """After a relay error nothing reads the pipe any more, so a child that
     keeps writing fills it and blocks. The error must still surface promptly,
     not as a ``TimeoutExpired`` once the bound runs out -- matching the inline
@@ -378,12 +355,12 @@ def test_streaming_relay_error_does_not_wait_out_the_timeout(monkeypatch, patche
 
     started = time.monotonic()
     with pytest.raises(BrokenPipeError):
-        runner.run_jar(["doc.pdf"], quiet=False, timeout=5)
+        runner.run_native(["doc.pdf"], quiet=False, timeout=5)
     assert time.monotonic() - started < 5
 
 
-def test_streaming_timeout_keeps_a_line_whose_relay_is_still_blocked(monkeypatch, patched_jar):
-    """A line already read from the JVM belongs in ``TimeoutExpired.output``
+def test_streaming_timeout_keeps_a_line_whose_relay_is_still_blocked(monkeypatch, patched_binary):
+    """A line already read from the native process belongs in ``TimeoutExpired.output``
     even while relaying it to the caller's stdout is still blocked: the kill
     path only waits ``_RELAY_JOIN_TIMEOUT_S`` for the relay, so a line that is
     collected only after it has been written can miss the exception."""
@@ -410,15 +387,15 @@ def test_streaming_timeout_keeps_a_line_whose_relay_is_still_blocked(monkeypatch
     monkeypatch.setattr(runner.sys, "stdout", _SlowStdout())
 
     with pytest.raises(subprocess.TimeoutExpired) as excinfo:
-        runner.run_jar(["doc.pdf"], quiet=False, timeout=5)
+        runner.run_native(["doc.pdf"], quiet=False, timeout=5)
 
     assert excinfo.value.output == b"line already read\n"
 
 
-def test_streaming_relay_error_is_reported_when_the_bound_later_expires(monkeypatch, patched_jar):
+def test_streaming_relay_error_is_reported_when_the_bound_later_expires(monkeypatch, patched_binary):
     """A relay failure must not be masked by a timeout that expires afterwards.
 
-    Once the caller's stdout is gone the JVM keeps working -- Java's
+    Once the caller's stdout is gone the native process keeps working -- Java's
     ``System.out`` swallows write errors -- exactly as it does without a
     timeout, where leaving the ``Popen`` block waits for it. If the bound runs
     out first, the caller should still learn the original cause, with the
@@ -431,31 +408,31 @@ def test_streaming_relay_error_is_reported_when_the_bound_later_expires(monkeypa
     monkeypatch.setattr(runner.sys, "stdout", _BrokenStdout())
 
     with pytest.raises(BrokenPipeError) as excinfo:
-        runner.run_jar(["doc.pdf"], quiet=False, timeout=2)
+        runner.run_native(["doc.pdf"], quiet=False, timeout=2)
 
     assert isinstance(excinfo.value.__cause__, subprocess.TimeoutExpired)
 
 
 def _fail_if_started(monkeypatch):
-    """Make any attempt to start the JVM fail the test."""
-    started = MagicMock(side_effect=AssertionError("the JVM must not be started"))
+    """Make any attempt to start the native process fail the test."""
+    started = MagicMock(side_effect=AssertionError("the native process must not be started"))
     monkeypatch.setattr(runner.subprocess, "run", started)
     monkeypatch.setattr(runner.subprocess, "Popen", started)
 
 
 @pytest.mark.parametrize("quiet", [True, False])
 @pytest.mark.parametrize("timeout", [0, -1, -0.5, float("nan")])
-def test_a_timeout_that_is_not_positive_is_rejected(monkeypatch, patched_jar, quiet, timeout):
+def test_a_timeout_that_is_not_positive_is_rejected(monkeypatch, patched_binary, quiet, timeout):
     """``hybrid_timeout="0"`` means "no limit" in the same signature, so a caller
     can pass ``0`` expecting that. ``ValueError`` tells them at once, instead of a
-    ``TimeoutExpired`` that fires before the JVM has done anything."""
+    ``TimeoutExpired`` that fires before the native process has done anything."""
     _fail_if_started(monkeypatch)
 
     with pytest.raises(ValueError, match="timeout"):
-        runner.run_jar(["doc.pdf"], quiet=quiet, timeout=timeout)
+        runner.run_native(["doc.pdf"], quiet=quiet, timeout=timeout)
 
 
-def test_convert_rejects_a_timeout_that_is_not_positive(monkeypatch, patched_jar):
+def test_convert_rejects_a_timeout_that_is_not_positive(monkeypatch, patched_binary):
     from opendataloader_pdf import convert
 
     _fail_if_started(monkeypatch)
@@ -464,29 +441,23 @@ def test_convert_rejects_a_timeout_that_is_not_positive(monkeypatch, patched_jar
         convert(input_path="doc.pdf", timeout=0)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the java stand-in is a POSIX shell script")
+@pytest.mark.skipif(sys.platform == "win32", reason="the CLI stand-in is a shell script")
 @pytest.mark.parametrize("quiet", [True, False])
-def test_an_infinite_timeout_means_no_limit(monkeypatch, tmp_path, patched_jar, quiet):
+def test_an_infinite_timeout_means_no_limit(patched_binary, quiet):
     """``float("inf")`` is greater than 0, so the check lets it through. It must
     mean no limit, as ``None`` does: quiet mode passed it to ``subprocess.run``,
-    which raised ``OverflowError`` after the JVM had started."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    java = bin_dir / "java"
-    java.write_text("#!/bin/sh\necho 'stand-in done'\n")
-    java.chmod(0o755)
-    monkeypatch.setenv("PATH", os.pathsep.join([str(bin_dir), os.environ["PATH"]]))
+    which raised ``OverflowError`` after the native process had started."""
+    patched_binary.write_text("#!/usr/bin/env zsh\nprint -r -- 'stand-in done'\n")
+    patched_binary.chmod(0o755)
 
-    assert runner.run_jar(["doc.pdf"], quiet=quiet, timeout=float("inf")) == "stand-in done\n"
+    assert runner.run_native(["doc.pdf"], quiet=quiet, timeout=float("inf")) == "stand-in done\n"
 
 
 # --------------------------------------------------------------------------- #
 # Non-ASCII arguments
 #
-# On Windows the Java launcher decodes argv with the system ANSI code page, so
-# non-ASCII arguments become "?". The runner passes them as JSON in
-# OPENDATALOADER_PDF_ARGS instead. The JAR path and the temporary folder are
-# JVM options, so they get their ASCII short (8.3) form.
+# On Windows the runner passes non-ASCII arguments as JSON. The temporary
+# directory runtime option uses its short (8.3) form when available.
 # --------------------------------------------------------------------------- #
 @pytest.fixture
 def on_windows(monkeypatch):
@@ -507,60 +478,61 @@ def fake_short_paths(monkeypatch):
     return shorts
 
 
-def test_jar_arguments_keeps_ascii_arguments_on_command_line(on_windows):
+def test_cli_arguments_keeps_ascii_arguments_on_command_line(on_windows):
     args = ["input.pdf", "--format", "markdown", "--output-dir", "out"]
-    assert runner._jar_arguments(args) == (args, None)
+    assert runner._cli_arguments(args) == (args, None)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX behaviour")
-def test_jar_arguments_keeps_non_ascii_arguments_on_command_line_on_posix():
-    """On POSIX the JVM decodes argv as UTF-8."""
+def test_cli_arguments_keeps_non_ascii_arguments_on_command_line_on_posix():
+    """On POSIX the native process decodes argv as UTF-8."""
     args = ["έγγραφο.pdf", "--image-dir", "εικόνες"]
-    assert runner._jar_arguments(args) == (args, None)
+    assert runner._cli_arguments(args) == (args, None)
 
 
-def test_jar_arguments_passes_non_ascii_arguments_in_environment(monkeypatch, on_windows):
+def test_cli_arguments_passes_non_ascii_arguments_in_environment(monkeypatch, on_windows):
     """All arguments move to OPENDATALOADER_PDF_ARGS, so Java gets the real
     names of files and folders, and of the image folder in Markdown links."""
     monkeypatch.setenv("SOME_USER_VARIABLE", "kept")
     args = ["έγγραφο.pdf", "--image-dir", "εικόνες", "--password", "κωδικός"]
 
-    jar_args, env = runner._jar_arguments(args)
+    cli_args, env = runner._cli_arguments(args)
 
-    assert jar_args == []
+    assert cli_args == []
     assert env["SOME_USER_VARIABLE"] == "kept"
     value = env["OPENDATALOADER_PDF_ARGS"]
     assert value.isascii()
     assert json.loads(value) == args
 
 
-def test_jar_arguments_accepts_path_objects(tmp_path, on_windows):
+def test_cli_arguments_accepts_path_objects(tmp_path, on_windows):
     """subprocess accepts pathlib.Path arguments, so callers can pass them."""
     greek = tmp_path / "έγγραφο.pdf"
 
-    _, env = runner._jar_arguments([greek, "--output-dir", tmp_path])
+    _, env = runner._cli_arguments([greek, "--output-dir", tmp_path])
 
     assert json.loads(env["OPENDATALOADER_PDF_ARGS"]) == [str(greek), "--output-dir", str(tmp_path)]
 
 
-def test_run_jar_passes_non_ascii_arguments_in_environment(
-    monkeypatch, patched_jar, no_java_options, on_windows
+def test_run_native_passes_non_ascii_arguments_in_environment(
+    monkeypatch, patched_binary, on_windows
 ):
     seen = _capture_command(monkeypatch)
 
-    runner.run_jar(["έγγραφο.pdf", "--quiet"], quiet=True)
+    runner.run_native(["έγγραφο.pdf", "--quiet"], quiet=True)
 
     command = seen["command"]
-    assert command[-2] == "-jar", command
+    assert command[0] == str(patched_binary)
+    assert len(command) == 4, command
     assert json.loads(seen["env"]["OPENDATALOADER_PDF_ARGS"]) == ["έγγραφο.pdf", "--quiet"]
 
 
-def test_run_jar_keeps_environment_for_ascii_arguments(
-    monkeypatch, patched_jar, no_java_options, on_windows
+def test_run_native_keeps_environment_for_ascii_arguments(
+    monkeypatch, patched_binary, on_windows
 ):
     seen = _capture_command(monkeypatch)
 
-    runner.run_jar(["input.pdf"], quiet=True)
+    runner.run_native(["input.pdf"], quiet=True)
 
     assert seen["command"][-1] == "input.pdf"
     assert seen["env"] is None
@@ -576,8 +548,8 @@ def test_ascii_path_keeps_path_without_ascii_short_form(tmp_path, monkeypatch):
     assert runner._ascii_path(str(greek)) == str(greek)
 
 
-def test_passes_ascii_temp_dir_to_java(
-    monkeypatch, tmp_path, patched_jar, no_java_options, fake_short_paths
+def test_passes_ascii_temp_dir_to_cli(
+    monkeypatch, tmp_path, patched_binary, fake_short_paths
 ):
     """A user name with non-ASCII characters puts the temporary folder on a
     non-ASCII path. Java must get its short form."""
@@ -586,27 +558,19 @@ def test_passes_ascii_temp_dir_to_java(
     monkeypatch.setattr(runner.tempfile, "gettempdir", lambda: str(temp_dir))
     seen = _capture_command(monkeypatch)
 
-    runner.run_jar(["input.pdf"], quiet=True)
+    runner.run_native(["input.pdf"], quiet=True)
 
     assert f"-Djava.io.tmpdir={fake_short_paths[str(temp_dir)]}" in seen["command"]
 
 
-def test_passes_ascii_jar_path_to_java(monkeypatch, tmp_path, no_java_options, fake_short_paths):
-    """A virtual environment in a non-ASCII user folder puts the JAR on a
-    non-ASCII path. Java must get its short form."""
-    jar = tmp_path / "Στράτος" / "opendataloader-pdf-cli.jar"
-    jar.parent.mkdir()
-    jar.write_bytes(b"")
-    traversable = MagicMock()
-    traversable.joinpath = lambda *_a, **_kw: jar
-    monkeypatch.setattr(runner.resources, "files", lambda _pkg: traversable)
-    monkeypatch.setattr(runner.resources, "as_file", lambda p: _FakeAsFile(p))
+def test_resolves_relative_binary_path_with_spaces_and_unicode(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("OPENDATALOADER_PDF_BINARY", "Στράτος folder/opendataloader-pdf")
     seen = _capture_command(monkeypatch)
 
-    runner.run_jar(["input.pdf"], quiet=True)
+    runner.run_native(["input.pdf"], quiet=True)
 
-    command = seen["command"]
-    assert command[command.index("-jar") + 1] == fake_short_paths[str(jar)]
+    assert seen["command"][0] == str(tmp_path / "Στράτος folder" / "opendataloader-pdf")
 
 
 def _has_ascii_short_path(path):

@@ -5,9 +5,8 @@ convert_bytes() takes the bytes, writes them to a private temporary folder, runs
 file, and returns the output as a string. It removes the folder after the run, also after an error.
 
 The expected output is not written in this file. It is the output that convert() writes for the
-same PDF as a file (the cases are in verification/convert-bytes-cases.json, which the tests of the
-Node package read too). The unit tests replace the JAR with a stand-in and check what
-convert_bytes() gives to it.
+same PDF as a file. The unit tests use a stand-in to check the arguments
+passed to the native CLI.
 """
 
 import inspect
@@ -25,9 +24,9 @@ import opendataloader_pdf
 from opendataloader_pdf import convert_generated
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-TABLE = json.loads(
-    (REPO_ROOT / "verification" / "convert-bytes-cases.json").read_text(encoding="utf-8")
-)
+SAMPLE_PDF = REPO_ROOT / "samples" / "pdf" / "1901.03003.pdf"
+PASSWORD_PDF = REPO_ROOT / "samples" / "pdf" / "password-protected.pdf"
+DOCUMENT_NAME = "document"
 EXTENSIONS = {"markdown": "md", "text": "txt", "json": "json", "html": "html"}
 SYMPTOM = "no PDF bytes input: opendataloader_pdf has no convert_bytes()"
 STAND_IN_PDF = b"%PDF-1.7 stand-in"
@@ -49,14 +48,10 @@ def _convert_bytes():
     return function
 
 
-def _python_options(cli_options):
-    return {key.replace("-", "_"): value for key, value in cli_options.items()}
-
-
 def _stand_in(seen, failure=None):
-    """A run_jar that records its arguments and the input file, then writes the output or fails."""
+    """A run_native that records its arguments and the input file, then writes the output or fails."""
 
-    def run_jar(args, quiet=False, timeout=None, relay=False):
+    def run_native(args, quiet=False, timeout=None, relay=False):
         pdf = Path(next(arg for arg in args if arg.endswith(".pdf")))
         out = Path(args[args.index("--output-dir") + 1])
         record = {"args": list(args)}
@@ -72,24 +67,35 @@ def _stand_in(seen, failure=None):
         (out / f"{pdf.stem}.{extension}").write_text("stand-in output", encoding="utf-8")
         return ""
 
-    return run_jar
+    return run_native
 
 
-@pytest.mark.parametrize("case", TABLE["cases"], ids=[case["id"] for case in TABLE["cases"]])
-def test_output_is_the_output_of_convert_for_the_same_file(case, tmp_path):
+@pytest.mark.parametrize(
+    "pdf, options",
+    [
+        pytest.param(SAMPLE_PDF, {"format": fmt}, id=fmt)
+        for fmt in EXTENSIONS
+    ] + [
+        pytest.param(SAMPLE_PDF, {"format": fmt, "image_output": "embedded"},
+                     id=f"{fmt}-images-embedded")
+        for fmt in EXTENSIONS
+    ] + [
+        pytest.param(PASSWORD_PDF, {"format": "markdown", "password": "test"}, id="password"),
+        pytest.param(SAMPLE_PDF, {"format": "json", "pages": "2"}, id="pages"),
+    ],
+)
+def test_output_is_the_output_of_convert_for_the_same_file(pdf, options, tmp_path):
     convert_bytes = _convert_bytes()
-    pdf = REPO_ROOT / case["pdf"]
-    options = _python_options(case["options"])
     file_options = dict(options)
     file_options.setdefault("image_output", "off")
-    named = tmp_path / "in" / f"{TABLE['name']}.pdf"
+    named = tmp_path / "in" / f"{DOCUMENT_NAME}.pdf"
     named.parent.mkdir()
     shutil.copyfile(pdf, named)
     out = tmp_path / "out"
     opendataloader_pdf.convert(
         input_path=str(named), output_dir=str(out), quiet=True, **file_options
     )
-    expected = (out / f"{TABLE['name']}.{EXTENSIONS[options['format']]}").read_text(
+    expected = (out / f"{DOCUMENT_NAME}.{EXTENSIONS[options['format']]}").read_text(
         encoding="utf-8"
     )
 
@@ -98,13 +104,13 @@ def test_output_is_the_output_of_convert_for_the_same_file(case, tmp_path):
     assert actual == expected
 
 
-def test_every_option_reaches_the_jar_unchanged(monkeypatch, tmp_path):
+def test_every_option_reaches_the_cli_unchanged(monkeypatch, tmp_path):
     convert_bytes = _convert_bytes()
     # Each temporary folder of this test is in tmp_path, which pytest removes.
     # The test removes nothing itself.
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     seen = []
-    monkeypatch.setattr(convert_generated, "run_jar", _stand_in(seen))
+    monkeypatch.setattr(convert_generated, "run_native", _stand_in(seen))
     options = {}
     for name, parameter in inspect.signature(opendataloader_pdf.convert).parameters.items():
         if name in SET_BY_BYTES_INPUT:
@@ -129,13 +135,13 @@ def test_every_option_reaches_the_jar_unchanged(monkeypatch, tmp_path):
 
     assert seen[1]["args"] == from_bytes
     assert seen[0]["bytes"] == STAND_IN_PDF
-    assert pdf.name == f"{TABLE['name']}.pdf"
+    assert pdf.name == f"{DOCUMENT_NAME}.pdf"
 
 
 def test_name_names_the_input_file(monkeypatch):
     convert_bytes = _convert_bytes()
     seen = []
-    monkeypatch.setattr(convert_generated, "run_jar", _stand_in(seen))
+    monkeypatch.setattr(convert_generated, "run_native", _stand_in(seen))
 
     convert_bytes(STAND_IN_PDF, format="markdown", name="report")
 
@@ -161,7 +167,7 @@ def test_name_names_the_input_file(monkeypatch):
 def test_an_option_that_the_bytes_input_sets_is_refused(options, named, monkeypatch):
     convert_bytes = _convert_bytes()
     seen = []
-    monkeypatch.setattr(convert_generated, "run_jar", _stand_in(seen))
+    monkeypatch.setattr(convert_generated, "run_native", _stand_in(seen))
     options = {"format": "markdown", **options}
 
     with pytest.raises(ValueError) as error:
@@ -176,10 +182,10 @@ def test_an_option_that_the_bytes_input_sets_is_refused(options, named, monkeypa
     [(b"", ValueError), (bytearray(), ValueError), ("%PDF-1.7", TypeError), (None, TypeError)],
     ids=["empty bytes", "empty bytearray", "str", "None"],
 )
-def test_empty_or_other_data_is_refused_before_the_jar(data, error, monkeypatch):
+def test_empty_or_other_data_is_refused_before_the_cli(data, error, monkeypatch):
     convert_bytes = _convert_bytes()
     seen = []
-    monkeypatch.setattr(convert_generated, "run_jar", _stand_in(seen))
+    monkeypatch.setattr(convert_generated, "run_native", _stand_in(seen))
 
     with pytest.raises(error):
         convert_bytes(data, format="markdown")
@@ -190,7 +196,7 @@ def test_empty_or_other_data_is_refused_before_the_jar(data, error, monkeypatch)
 def test_bytearray_and_memoryview_are_accepted(monkeypatch):
     convert_bytes = _convert_bytes()
     seen = []
-    monkeypatch.setattr(convert_generated, "run_jar", _stand_in(seen))
+    monkeypatch.setattr(convert_generated, "run_native", _stand_in(seen))
 
     convert_bytes(bytearray(STAND_IN_PDF), format="markdown")
     convert_bytes(memoryview(STAND_IN_PDF), format="markdown")
@@ -202,7 +208,7 @@ def test_a_strided_memoryview_gives_its_bytes(monkeypatch, tmp_path):
     convert_bytes = _convert_bytes()
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     seen = []
-    monkeypatch.setattr(convert_generated, "run_jar", _stand_in(seen))
+    monkeypatch.setattr(convert_generated, "run_native", _stand_in(seen))
     backing = bytearray(len(STAND_IN_PDF) * 2)
     backing[::2] = STAND_IN_PDF
     view = memoryview(backing)[::2]
@@ -229,7 +235,7 @@ def test_a_strided_memoryview_gives_its_bytes(monkeypatch, tmp_path):
 )
 def test_a_failure_is_the_failure_of_convert_for_the_same_file(data, options, tmp_path):
     convert_bytes = _convert_bytes()
-    named = tmp_path / f"{TABLE['name']}.pdf"
+    named = tmp_path / f"{DOCUMENT_NAME}.pdf"
     named.write_bytes(data)
     with pytest.raises(subprocess.CalledProcessError) as from_file:
         opendataloader_pdf.convert(
@@ -249,10 +255,10 @@ def test_a_failure_is_the_failure_of_convert_for_the_same_file(data, options, tm
 def test_no_output_file_is_an_error(monkeypatch):
     convert_bytes = _convert_bytes()
 
-    def run_jar(args, quiet=False, timeout=None, relay=False):
+    def run_native(args, quiet=False, timeout=None, relay=False):
         return ""
 
-    monkeypatch.setattr(convert_generated, "run_jar", run_jar)
+    monkeypatch.setattr(convert_generated, "run_native", run_native)
 
     with pytest.raises(RuntimeError, match="no output"):
         convert_bytes(STAND_IN_PDF, format="markdown")
@@ -266,13 +272,13 @@ def test_no_output_file_is_an_error(monkeypatch):
         subprocess.TimeoutExpired(["java"], 1),
         KeyboardInterrupt(),
     ],
-    ids=["success", "error of the JAR", "timeout", "interrupt"],
+    ids=["success", "error of the CLI", "timeout", "interrupt"],
 )
 def test_the_temporary_folder_is_removed(failure, monkeypatch, tmp_path):
     convert_bytes = _convert_bytes()
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     seen = []
-    monkeypatch.setattr(convert_generated, "run_jar", _stand_in(seen, failure))
+    monkeypatch.setattr(convert_generated, "run_native", _stand_in(seen, failure))
 
     if failure is None:
         convert_bytes(STAND_IN_PDF, format="markdown")
@@ -280,7 +286,7 @@ def test_the_temporary_folder_is_removed(failure, monkeypatch, tmp_path):
         with pytest.raises(type(failure)):
             convert_bytes(STAND_IN_PDF, format="markdown")
 
-    assert seen, "the stand-in JAR did not run"
+    assert seen, "the stand-in CLI did not run"
     assert list(tmp_path.iterdir()) == []
 
 
@@ -289,7 +295,7 @@ def test_the_temporary_files_are_private(monkeypatch, tmp_path):
     convert_bytes = _convert_bytes()
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     seen = []
-    monkeypatch.setattr(convert_generated, "run_jar", _stand_in(seen))
+    monkeypatch.setattr(convert_generated, "run_native", _stand_in(seen))
 
     convert_bytes(STAND_IN_PDF, format="markdown")
 

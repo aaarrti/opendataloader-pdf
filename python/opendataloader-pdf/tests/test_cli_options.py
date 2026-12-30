@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from opendataloader_pdf.cli_options_generated import CLI_OPTIONS, add_options_to_parser
-from opendataloader_pdf.runner import run_jar
+from opendataloader_pdf.runner import run_native
 
 OPTIONS_JSON = Path(__file__).resolve().parents[3] / "options.json"
 
@@ -90,24 +90,24 @@ class TestCLIOptions:
         assert chunk_opt["default"] == "50"
 
     def test_hybrid_chunk_size_default_matches_the_cli_jar(self):
-        """options.json and the generated options give the default of the JAR (#708).
+        """options.json and the generated options give the default of the CLI (#708).
 
-        This is not a Java test: `npm run sync` builds and tests the JAR before it exports
+        This is not a Java test: `npm run sync` builds and tests the CLI before it exports
         options.json, so a Java test would stop the sync that makes options.json new.
         """
 
         def chunk_size_default(options):
             return next(opt["default"] for opt in options if opt["name"] == "hybrid-chunk-size")
 
-        exported = json.loads(run_jar(["--export-options"], quiet=True))
+        exported = json.loads(run_native(["--export-options"], quiet=True))
         committed = json.loads(OPTIONS_JSON.read_text(encoding="utf-8"))
         jar_default = chunk_size_default(exported["options"])
         assert (
             chunk_size_default(committed["options"]) == jar_default
-        ), "options.json has another default than the JAR: run npm run sync"
+        ), "options.json has another default than the CLI: run npm run sync"
         assert (
             chunk_size_default(CLI_OPTIONS) == jar_default
-        ), "the generated Python options have another default than the JAR: run npm run sync"
+        ), "the generated Python options have another default than the CLI: run npm run sync"
 
 
 
@@ -209,7 +209,7 @@ class TestSanitizeRulesOption:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out", sanitize_rules="rules.json")
 
         args = mock_run.call_args[0][0]
@@ -221,7 +221,7 @@ class TestSanitizeRulesOption:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out", sanitize_rules="")
 
         args = mock_run.call_args[0][0]
@@ -249,7 +249,7 @@ class TestSanitizeRulesOption:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out", include_links=True)
 
         assert "--include-links" in mock_run.call_args[0][0]
@@ -259,7 +259,7 @@ class TestSanitizeRulesOption:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out")
 
         args = mock_run.call_args[0][0]
@@ -267,14 +267,14 @@ class TestSanitizeRulesOption:
 
 
 class TestConvertHybridChunkSize:
-    """convert() must forward hybrid_chunk_size to the JVM CLI"""
+    """convert() must forward hybrid_chunk_size to the native process CLI"""
 
     def test_convert_passes_hybrid_chunk_size(self):
         from unittest.mock import patch
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out", hybrid_chunk_size="10")
 
         args = mock_run.call_args[0][0]
@@ -286,7 +286,7 @@ class TestConvertHybridChunkSize:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out")
 
         args = mock_run.call_args[0][0]
@@ -294,7 +294,7 @@ class TestConvertHybridChunkSize:
 
 
 class TestConvertHybridAvailabilityTimeout:
-    """convert() must forward hybrid_availability_timeout to the JVM CLI (#644)"""
+    """convert() must forward hybrid_availability_timeout to the native process CLI (#644)"""
 
     def test_hybrid_availability_timeout_option_exists(self):
         option = next(opt for opt in CLI_OPTIONS if opt["name"] == "hybrid-availability-timeout")
@@ -306,7 +306,7 @@ class TestConvertHybridAvailabilityTimeout:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out", hybrid_availability_timeout="60000")
 
         args = mock_run.call_args[0][0]
@@ -315,7 +315,7 @@ class TestConvertHybridAvailabilityTimeout:
 
 
 class TestConvertHybridTriageLog:
-    """convert() must forward hybrid_triage_log to the JVM CLI (#741)"""
+    """convert() must forward hybrid_triage_log to the native process CLI (#741)"""
 
     def test_hybrid_triage_log_option_exists(self):
         option = next(opt for opt in CLI_OPTIONS if opt["name"] == "hybrid-triage-log")
@@ -327,14 +327,14 @@ class TestConvertHybridTriageLog:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out", hybrid_triage_log=True)
 
         assert "--hybrid-triage-log" in mock_run.call_args[0][0]
 
 
 class TestConvertFilterHiddenText:
-    """convert() must forward filter_hidden_text to the JVM CLI"""
+    """convert() must forward filter_hidden_text to the native process CLI"""
 
     def test_filter_hidden_text_option_exists(self):
         option = next(opt for opt in CLI_OPTIONS if opt["name"] == "filter-hidden-text")
@@ -346,7 +346,7 @@ class TestConvertFilterHiddenText:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out", filter_hidden_text="on")
 
         args = mock_run.call_args[0][0]
@@ -357,7 +357,7 @@ class TestConvertFilterHiddenText:
 
         from opendataloader_pdf.convert_generated import convert
 
-        with patch("opendataloader_pdf.convert_generated.run_jar", return_value="") as mock_run:
+        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
             convert(input_path="test.pdf", output_dir="out")
 
         assert "--filter-hidden-text" not in mock_run.call_args[0][0]

@@ -1,7 +1,7 @@
 [project]
 name = "opendataloader-pdf"
 version = "2.7.1.dev0"
-description = "A Python wrapper for the opendataloader-pdf Java CLI."
+description = "A Python wrapper for the native OpenDataLoader PDF CLI."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
@@ -34,14 +34,16 @@ Homepage = "https://github.com/opendataloader-project/opendataloader-pdf"
 requires = ["hatchling>=1.32.0,<2"]
 build-backend = "hatchling.build"
 
-# Shared by wheel and sdist: force-include gitignored build outputs
-# (JAR, LICENSE, NOTICE, THIRD_PARTY) that hatch_build.py copies at build time.
+# Include the license files copied by the build hook in wheels and sdists.
 [tool.hatch.build]
 artifacts = [
-    "src/opendataloader_pdf/jar/*.jar",
     "src/opendataloader_pdf/LICENSE",
     "src/opendataloader_pdf/NOTICE",
     "src/opendataloader_pdf/THIRD_PARTY/**",
+]
+exclude = [
+    "src/opendataloader_pdf/opendataloader-pdf",
+    "src/opendataloader_pdf/opendataloader-pdf.exe",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -59,9 +61,12 @@ path = "hatch_build.py"
 
 [dependency-groups]
 dev = [
+    "opendataloader-pdf[hybrid]",
+    "pypdfium2>=5.13,<6",
     "pytest>=9.1.1,<10",
     "pytest-asyncio>=1.4.0,<2",
     "httpx>=0.28.1,<1",
+    "pytest-sugar>=1.1.1",
 ]
 
 [tool.uv]

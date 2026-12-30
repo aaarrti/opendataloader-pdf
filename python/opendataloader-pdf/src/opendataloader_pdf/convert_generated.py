@@ -1,12 +1,11 @@
 # AUTO-GENERATED FROM options.json - DO NOT EDIT DIRECTLY
-# Run `npm run generate-options` to regenerate
 
 """
 Auto-generated convert function for opendataloader-pdf.
 """
 from typing import List, Optional, Union
 
-from .runner import run_jar
+from .runner import run_native
 
 
 def _build_args(
@@ -222,7 +221,7 @@ def convert(
         hybrid_availability_timeout: Time in milliseconds that the availability check of the hybrid backend waits to connect, and then again for the answer. Raise it for a backend with a slow start, such as a serverless one. Default: 3000
         hybrid_triage_log: With --hybrid, write the triage decision of each page (Java or backend, the confidence, and the signals) to triage/<name>.json in the output folder
         filter_hidden_text: Filter hidden (low-contrast) text via per-page rendering. Can also remove visible text: text on images, thin characters such as minus signs and dashes, and the OCR text of scanned pages. Values: on, off. Default: off (opt-in; expensive, runs as sequential post-processing). Applies to the native Java pipeline only; ignored with --hybrid and --use-struct-tree
-        timeout: Wall-clock limit in seconds for the CLI process. None (default) waits indefinitely. Must be greater than 0: 0 raises ValueError and does not mean no limit. On expiry the JVM is killed and subprocess.TimeoutExpired is raised. Not a CLI option: the JAR declares no processing bound, so this is enforced by the wrapper.
+        timeout: Wall-clock limit in seconds for the CLI process. None (default) waits indefinitely. Must be greater than 0: 0 raises ValueError and does not mean no limit. On expiry the native process is killed and subprocess.TimeoutExpired is raised. Not a CLI option: the CLI declares no processing bound, so this is enforced by the wrapper.
 
     Returns:
         The standard output of the CLI, for example the content with to_stdout. Nothing is written to the console. On a failure, the raised error has the messages of the CLI in its notes.
@@ -266,4 +265,4 @@ def convert(
         hybrid_triage_log=hybrid_triage_log,
         filter_hidden_text=filter_hidden_text,
     )
-    return run_jar(args, quiet, timeout=timeout, relay=False)
+    return run_native(args, quiet, timeout=timeout, relay=False)

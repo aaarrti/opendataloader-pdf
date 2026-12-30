@@ -19,3 +19,12 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/opendataloader_pdf_mcp"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1,<10",
+    "pytest-sugar>=1.1.1",
+]
+
+[tool.uv.sources]
+opendataloader-pdf = { path = "../opendataloader-pdf", editable = true }

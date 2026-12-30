@@ -6,13 +6,16 @@ Enables AI agents to convert PDFs to Markdown, JSON, HTML, and more via MCP.
 
 ## Prerequisites
 
-- Java 11+
 - Python 3.11+
+- The native OpenDataLoader PDF CLI. Set `OPENDATALOADER_PDF_BINARY` to its path
+  or place it in the `opendataloader_pdf` package directory.
 
 ## Installation
 
-```bash
-pip install opendataloader-pdf-mcp
+From this checkout, install the MCP server with the local Python wrapper:
+
+```sh
+uv sync --directory python/opendataloader-pdf-mcp
 ```
 
 ## Usage

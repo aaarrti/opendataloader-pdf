@@ -3,11 +3,11 @@ dist/
 build/
 *.egg-info/
 
-# Ignore JAR file
-*.jar
+# Local native CLI
+/src/opendataloader_pdf/opendataloader-pdf
+/src/opendataloader_pdf/opendataloader-pdf.exe
 
 # Docs
-README.md
 LICENSE
 NOTICE
 THIRD_PARTY/

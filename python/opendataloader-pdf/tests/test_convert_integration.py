@@ -1,4 +1,4 @@
-"""Integration tests that actually run the JAR (slow)"""
+"""PDF conversion integration tests for the native executable."""
 
 import opendataloader_pdf
 
