@@ -320,6 +320,16 @@ public class CLIOptions {
         return options;
     }
 
+    public static Options defineLocalOptions() {
+        Options options = new Options();
+        for (OptionDefinition def : OPTION_DEFINITIONS) {
+            if (!def.longName.startsWith("hybrid")) {
+                options.addOption(def.toOption());
+            }
+        }
+        return options;
+    }
+
     /**
      * Registers every core CLI option onto an external {@link Options} instance.
      * Used by downstream CLIs that want to inherit the entire core option set
@@ -835,8 +845,13 @@ public class CLIOptions {
      * @param out The output stream to write JSON to
      */
     public static void exportOptionsAsJson(PrintStream out) {
+        exportOptionsAsJson(out, defineOptions());
+    }
+
+    public static void exportOptionsAsJson(PrintStream out, Options availableOptions) {
         List<OptionDefinition> exportable = OPTION_DEFINITIONS.stream()
                 .filter(d -> d.exported)
+                .filter(d -> availableOptions.hasLongOption(d.longName))
                 .collect(Collectors.toList());
 
         // Build JSON manually to avoid external dependencies

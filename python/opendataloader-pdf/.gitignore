@@ -3,9 +3,8 @@ dist/
 build/
 *.egg-info/
 
-# Local native CLI
-/src/opendataloader_pdf/opendataloader-pdf
-/src/opendataloader_pdf/opendataloader-pdf.exe
+# Local native library and its runtime libraries
+/src/opendataloader_pdf/*.so
 
 # Docs
 LICENSE

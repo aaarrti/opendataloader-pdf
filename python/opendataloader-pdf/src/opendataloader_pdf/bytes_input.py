@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from typing import Union
 
-from .convert_generated import convert
+from opendataloader_pdf.convert_generated import convert
 
 # The output formats that convert_bytes() returns, and the extension of their output file.
 _FORMATS = {"markdown": "md", "text": "txt", "json": "json", "html": "html"}
@@ -28,7 +28,7 @@ def convert_bytes(
     The bytes go to ``<name>.pdf`` in a new temporary folder that only the current
     user can open. convert() runs on that file, and convert_bytes() returns the
     content of the output file. The folder is removed after the run, also after an
-    error. Each call starts one Java process, as each call of convert() does.
+    error.
 
     Args:
         data: The bytes of the PDF.
@@ -46,7 +46,7 @@ def convert_bytes(
     Raises:
         TypeError: If data is not bytes, a bytearray, or a memoryview.
         ValueError: If data is empty, or an option cannot be used with bytes input.
-        subprocess.CalledProcessError: If the conversion fails, as convert() raises it.
+        ConversionError: If the native conversion fails.
         RuntimeError: If the conversion writes no output.
     """
     if not isinstance(data, (bytes, bytearray, memoryview)):

@@ -31,11 +31,6 @@ def convert_pdf(
     image_format: str | None = None,
     include_header_footer: bool = False,
     detect_strikethrough: bool = False,
-    hybrid: str | None = None,
-    hybrid_mode: str | None = None,
-    hybrid_url: str | None = None,
-    hybrid_timeout: str | None = None,
-    hybrid_fallback: bool = False,
     image_dir: str | None = None,
 ) -> str:
     """Convert a PDF file to the specified format.
@@ -62,11 +57,6 @@ def convert_pdf(
         image_format: Image format. Values: png, jpeg.
         include_header_footer: Include page headers and footers in output.
         detect_strikethrough: Detect strikethrough text (experimental).
-        hybrid: Hybrid backend. Values: off, docling-fast.
-        hybrid_mode: Hybrid triage mode. Values: auto, full.
-        hybrid_url: Hybrid backend server URL.
-        hybrid_timeout: Hybrid backend timeout in milliseconds.
-        hybrid_fallback: Enable Java fallback on hybrid backend error.
         image_dir: Directory path to save extracted images.
 
     Returns:
@@ -138,16 +128,6 @@ def convert_pdf(
             kwargs["include_header_footer"] = True
         if detect_strikethrough:
             kwargs["detect_strikethrough"] = True
-        if hybrid is not None:
-            kwargs["hybrid"] = hybrid
-        if hybrid_mode is not None:
-            kwargs["hybrid_mode"] = hybrid_mode
-        if hybrid_url is not None:
-            kwargs["hybrid_url"] = hybrid_url
-        if hybrid_timeout is not None:
-            kwargs["hybrid_timeout"] = hybrid_timeout
-        if hybrid_fallback:
-            kwargs["hybrid_fallback"] = True
         if image_dir is not None:
             kwargs["image_dir"] = image_dir
 

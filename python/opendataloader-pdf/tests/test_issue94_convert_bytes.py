@@ -14,14 +14,13 @@ import json
 import os
 import shutil
 import stat
-import subprocess
 import tempfile
 from pathlib import Path
 
 import pytest
 
 import opendataloader_pdf
-from opendataloader_pdf import convert_generated
+from opendataloader_pdf import ConversionError, convert_generated
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SAMPLE_PDF = REPO_ROOT / "samples" / "pdf" / "1901.03003.pdf"
@@ -51,7 +50,7 @@ def _convert_bytes():
 def _stand_in(seen, failure=None):
     """A run_native that records its arguments and the input file, then writes the output or fails."""
 
-    def run_native(args, quiet=False, timeout=None, relay=False):
+    def run_native(args, quiet=False, *, relay=False):
         pdf = Path(next(arg for arg in args if arg.endswith(".pdf")))
         out = Path(args[args.index("--output-dir") + 1])
         record = {"args": list(args)}
@@ -115,10 +114,7 @@ def test_every_option_reaches_the_cli_unchanged(monkeypatch, tmp_path):
     for name, parameter in inspect.signature(opendataloader_pdf.convert).parameters.items():
         if name in SET_BY_BYTES_INPUT:
             continue
-        if name == "timeout":
-            options[name] = 30.0
-        else:
-            options[name] = True if parameter.default is False else "1"
+        options[name] = True if parameter.default is False else "1"
 
     convert_bytes(STAND_IN_PDF, format="json", **options)
     from_bytes = seen[0]["args"]
@@ -237,7 +233,7 @@ def test_a_failure_is_the_failure_of_convert_for_the_same_file(data, options, tm
     convert_bytes = _convert_bytes()
     named = tmp_path / f"{DOCUMENT_NAME}.pdf"
     named.write_bytes(data)
-    with pytest.raises(subprocess.CalledProcessError) as from_file:
+    with pytest.raises(ConversionError) as from_file:
         opendataloader_pdf.convert(
             input_path=str(named),
             output_dir=str(tmp_path / "out"),
@@ -246,7 +242,7 @@ def test_a_failure_is_the_failure_of_convert_for_the_same_file(data, options, tm
             **options,
         )
 
-    with pytest.raises(subprocess.CalledProcessError) as from_bytes:
+    with pytest.raises(ConversionError) as from_bytes:
         convert_bytes(data, quiet=True, **options)
 
     assert from_bytes.value.returncode == from_file.value.returncode
@@ -255,7 +251,7 @@ def test_a_failure_is_the_failure_of_convert_for_the_same_file(data, options, tm
 def test_no_output_file_is_an_error(monkeypatch):
     convert_bytes = _convert_bytes()
 
-    def run_native(args, quiet=False, timeout=None, relay=False):
+    def run_native(args, quiet=False, *, relay=False):
         return ""
 
     monkeypatch.setattr(convert_generated, "run_native", run_native)
@@ -268,11 +264,10 @@ def test_no_output_file_is_an_error(monkeypatch):
     "failure",
     [
         None,
-        subprocess.CalledProcessError(1, ["java"]),
-        subprocess.TimeoutExpired(["java"], 1),
+        ConversionError(1),
         KeyboardInterrupt(),
     ],
-    ids=["success", "error of the CLI", "timeout", "interrupt"],
+    ids=["success", "conversion failure", "interrupt"],
 )
 def test_the_temporary_folder_is_removed(failure, monkeypatch, tmp_path):
     convert_bytes = _convert_bytes()

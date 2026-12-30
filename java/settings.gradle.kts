@@ -1,6 +1,6 @@
 rootProject.name = "opendataloader-pdf"
 
-include("opendataloader-pdf-core", "opendataloader-pdf-cli")
+include("opendataloader-pdf-core", "opendataloader-pdf-cli", "opendataloader-pdf-c-api")
 
 dependencyResolutionManagement {
     repositories {

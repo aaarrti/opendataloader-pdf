@@ -1,4 +1,4 @@
-"""Verify that the native CLI accepts the hybrid flags exposed by Python."""
+"""Verify that the shared library and Python expose the same local options."""
 
 import json
 
@@ -14,6 +14,5 @@ def native_option_names():
     return {option["name"] for option in exported["options"]}
 
 
-def test_native_cli_exports_all_hybrid_options(native_option_names):
-    hybrid_options = {option["name"] for option in CLI_OPTIONS if option["name"].startswith("hybrid")}
-    assert hybrid_options - native_option_names == set()
+def test_native_options_match_python(native_option_names):
+    assert native_option_names == {option["name"] for option in CLI_OPTIONS}

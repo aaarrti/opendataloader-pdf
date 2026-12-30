@@ -1,0 +1,7 @@
+{
+  "resources": [
+    { "glob": "font/**" },
+    { "glob": "org/apache/pdfbox/resources/**" },
+    { "glob": "org/apache/fontbox/cmap/**" }
+  ]
+}

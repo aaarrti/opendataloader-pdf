@@ -1,24 +1,32 @@
 set shell := ["zsh", "-cu"]
 
-# Run the Java JUnit tests on the JVM.
+# Run the core and CLI JUnit tests on the JVM.
 test *args:
-    ./java/gradlew -p java test {{args}}
+    ./java/gradlew -p java --exclude-task :opendataloader-pdf-c-api:test test {{args}}
 
 # Build the native CLI with GraalVM 25. Run this recipe yourself.
 native-compile *args:
     ./java/gradlew -p java :opendataloader-pdf-cli:nativeCompile {{args}}
 
-# Run both Python suites against the existing native CLI.
+# Build the Linux C API shared library with GraalVM 25. Run this recipe yourself.
+[positional-arguments]
+capi-compile *args:
+    ./java/gradlew -p java :opendataloader-pdf-c-api:nativeCompile "$@"
+
+
+
+
+# Run both Python suites against the existing C API shared library.
+[positional-arguments]
 [script("zsh")]
 python-test *args:
-    binary=${OPENDATALOADER_PDF_BINARY:-$PWD/java/opendataloader-pdf-cli/build/native/nativeCompile/opendataloader-pdf{{ if os() == "windows" { ".exe" } else { "" } }}}
-    export OPENDATALOADER_PDF_BINARY=${binary:a}
-    if [[ ! -x "$OPENDATALOADER_PDF_BINARY" ]]; then
-        print -u2 -r -- "Native CLI executable not found or not executable at $OPENDATALOADER_PDF_BINARY. Run just native-compile or set OPENDATALOADER_PDF_BINARY."
+    library=${OPENDATALOADER_PDF_LIBRARY:-$PWD/java/opendataloader-pdf-c-api/build/native/nativeCompile/libopendataloader-pdf.so}
+    export OPENDATALOADER_PDF_LIBRARY=${library:a}
+    if [[ ! -f "$OPENDATALOADER_PDF_LIBRARY" ]]; then
+        print -u2 -r -- "Shared library not found at $OPENDATALOADER_PDF_LIBRARY. Run just capi-compile or set OPENDATALOADER_PDF_LIBRARY."
         exit 1
     fi
 
     result=0
-    uv run --locked --directory python/opendataloader-pdf pytest tests {{args}} || result=$?
-    uv run --locked --directory python/opendataloader-pdf-mcp pytest tests {{args}} || result=$?
-    exit "$result"
+    uv run --locked --directory python/opendataloader-pdf pytest tests "$@"
+    uv run --locked --directory python/opendataloader-pdf-mcp pytest tests "$@"

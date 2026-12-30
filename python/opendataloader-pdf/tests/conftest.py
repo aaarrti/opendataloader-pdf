@@ -8,11 +8,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     skip_hybrid = pytest.mark.skip(reason="Hybrid mode is outside the local test scope")
     for item in items:
         module = item.path.stem
-        if (
-            module.startswith("test_hybrid_")
-            or module == "test_review683_windows_end"
-            or (module in {"test_cli_options", "test_native_options"} and "hybrid" in item.name)
-        ):
+        if module.startswith("test_hybrid_") or module == "test_review683_windows_end":
             item.add_marker(skip_hybrid)
 
 

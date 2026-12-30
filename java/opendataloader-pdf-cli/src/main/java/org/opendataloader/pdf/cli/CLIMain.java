@@ -32,6 +32,7 @@ import org.verapdf.wcag.algorithms.semanticalgorithms.containers.StaticContainer
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
@@ -142,7 +143,39 @@ public class CLIMain {
      * @return 0 on success, non-zero on failure
      */
     static int run(String[] args) {
-        Options options = CLIOptions.defineOptions();
+        return run(args, CLIOptions.defineOptions());
+    }
+
+    /** Runs a local conversion without exiting the host process. */
+    public static synchronized int runLocal(String[] args, String temporaryDirectory) {
+        var rootLogger = Logger.getLogger("");
+        var rootLevel = rootLogger.getLevel();
+        var cliLevel = LOGGER.getLevel();
+        var handlers = rootLogger.getHandlers();
+        var handlerLevels = Arrays.stream(handlers).map(Handler::getLevel).toList();
+        var previousDirectory = System.getProperty("java.io.tmpdir");
+        if (temporaryDirectory != null) {
+            System.setProperty("java.io.tmpdir", temporaryDirectory);
+        }
+        try {
+            return run(args, CLIOptions.defineLocalOptions());
+        } finally {
+            if (temporaryDirectory != null) {
+                if (previousDirectory == null) {
+                    System.clearProperty("java.io.tmpdir");
+                } else {
+                    System.setProperty("java.io.tmpdir", previousDirectory);
+                }
+            }
+            rootLogger.setLevel(rootLevel);
+            LOGGER.setLevel(cliLevel);
+            for (int i = 0; i < handlers.length; i++) {
+                handlers[i].setLevel(handlerLevels.get(i));
+            }
+        }
+    }
+
+    private static int run(String[] args, Options options) {
         HelpFormatter formatter = new HelpFormatter();
         CommandLine commandLine;
         try {
@@ -155,7 +188,7 @@ public class CLIMain {
 
         // Handle --export-options before requiring input files
         if (commandLine.hasOption(CLIOptions.EXPORT_OPTIONS_LONG_OPTION)) {
-            CLIOptions.exportOptionsAsJson(System.out);
+            CLIOptions.exportOptionsAsJson(System.out, options);
             return 0;
         }
 

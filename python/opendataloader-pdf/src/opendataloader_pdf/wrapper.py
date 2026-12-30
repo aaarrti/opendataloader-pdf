@@ -1,15 +1,13 @@
 import argparse
-import subprocess
-import sys
 import warnings
 from typing import List, Optional, Union
 
-from .cli_options_generated import add_options_to_parser
-from .convert_generated import _build_args, convert
-from .runner import run_jar, run_native
+from opendataloader_pdf.cli_options_generated import add_options_to_parser
+from opendataloader_pdf.convert_generated import _build_args, convert
+from opendataloader_pdf.runner import run_native
 
 # Re-export the wrapper entry points.
-__all__ = ["convert", "run", "run_native", "run_jar", "main"]
+__all__ = ["convert", "run", "run_native"]
 
 
 def _run_for_cli(input_path: Union[str, List[str]], quiet: bool = False, **options) -> None:
@@ -61,8 +59,8 @@ def run(
         use_struct_tree: If True, enable processing structure tree (disabled by default)
 
     Raises:
-        FileNotFoundError: If the native CLI executable is missing.
-        subprocess.CalledProcessError: If the CLI tool returns a non-zero exit code.
+        FileNotFoundError: If the native shared library is missing.
+        ConversionError: If the native conversion returns a failure status.
     """
     warnings.warn(
         "run() is deprecated and will be removed in a future version. Use convert() instead.",
@@ -99,10 +97,10 @@ def run(
     )
 
 
-def main(argv=None) -> int:
+def main(argv: list[str] | None = None) -> None:
     """CLI entry point for running the wrapper from the command line."""
     parser = argparse.ArgumentParser(
-        description="Run the native opendataloader-pdf CLI."
+        description="Convert PDFs with the local OpenDataLoader PDF library."
     )
     parser.add_argument(
         "input_path", nargs="+", help="Path to the input PDF file or directory."
@@ -112,15 +110,4 @@ def main(argv=None) -> int:
     add_options_to_parser(parser)
 
     args = parser.parse_args(argv)
-
-    try:
-        _run_for_cli(**vars(args))
-        return 0
-    except FileNotFoundError:
-        return 1
-    except subprocess.CalledProcessError as err:
-        return err.returncode or 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+    _run_for_cli(**vars(args))

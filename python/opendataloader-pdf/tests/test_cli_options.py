@@ -1,13 +1,6 @@
 """Unit tests for auto-generated cli_options module"""
 
-import json
-from pathlib import Path
-
-import pytest
 from opendataloader_pdf.cli_options_generated import CLI_OPTIONS, add_options_to_parser
-from opendataloader_pdf.runner import run_native
-
-OPTIONS_JSON = Path(__file__).resolve().parents[3] / "options.json"
 
 
 class TestCLIOptions:
@@ -81,34 +74,6 @@ class TestCLIOptions:
         assert links_opt["type"] == "boolean"
         assert links_opt["default"] is False
         assert links_opt["python_name"] == "include_links"
-
-    def test_hybrid_chunk_size_option_exists(self):
-        option_names = [opt["name"] for opt in CLI_OPTIONS]
-        assert "hybrid-chunk-size" in option_names
-        chunk_opt = next(opt for opt in CLI_OPTIONS if opt["name"] == "hybrid-chunk-size")
-        assert chunk_opt["type"] == "string"
-        assert chunk_opt["default"] == "50"
-
-    def test_hybrid_chunk_size_default_matches_the_cli_jar(self):
-        """options.json and the generated options give the default of the CLI (#708).
-
-        This is not a Java test: `npm run sync` builds and tests the CLI before it exports
-        options.json, so a Java test would stop the sync that makes options.json new.
-        """
-
-        def chunk_size_default(options):
-            return next(opt["default"] for opt in options if opt["name"] == "hybrid-chunk-size")
-
-        exported = json.loads(run_native(["--export-options"], quiet=True))
-        committed = json.loads(OPTIONS_JSON.read_text(encoding="utf-8"))
-        jar_default = chunk_size_default(exported["options"])
-        assert (
-            chunk_size_default(committed["options"]) == jar_default
-        ), "options.json has another default than the CLI: run npm run sync"
-        assert (
-            chunk_size_default(CLI_OPTIONS) == jar_default
-        ), "the generated Python options have another default than the CLI: run npm run sync"
-
 
 
 class TestAddOptionsToParser:
@@ -233,15 +198,10 @@ class TestSanitizeRulesOption:
 
         from opendataloader_pdf.convert_generated import convert
 
-        # ``timeout`` is a wrapper-level parameter, not a CLI option, so it is
-        # appended after the generated CLI parameters.
-        assert list(inspect.signature(convert).parameters)[-6:] == [
+        assert list(inspect.signature(convert).parameters)[-3:] == [
             "sanitize_rules",
             "include_links",
-            "hybrid_availability_timeout",
-            "hybrid_triage_log",
             "filter_hidden_text",
-            "timeout",
         ]
 
     def test_convert_passes_include_links(self):
@@ -264,73 +224,6 @@ class TestSanitizeRulesOption:
 
         args = mock_run.call_args[0][0]
         assert "--sanitize-rules" not in args
-
-
-class TestConvertHybridChunkSize:
-    """convert() must forward hybrid_chunk_size to the native process CLI"""
-
-    def test_convert_passes_hybrid_chunk_size(self):
-        from unittest.mock import patch
-
-        from opendataloader_pdf.convert_generated import convert
-
-        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
-            convert(input_path="test.pdf", output_dir="out", hybrid_chunk_size="10")
-
-        args = mock_run.call_args[0][0]
-        assert "--hybrid-chunk-size" in args
-        assert args[args.index("--hybrid-chunk-size") + 1] == "10"
-
-    def test_convert_default_does_not_emit_hybrid_chunk_size(self):
-        from unittest.mock import patch
-
-        from opendataloader_pdf.convert_generated import convert
-
-        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
-            convert(input_path="test.pdf", output_dir="out")
-
-        args = mock_run.call_args[0][0]
-        assert "--hybrid-chunk-size" not in args
-
-
-class TestConvertHybridAvailabilityTimeout:
-    """convert() must forward hybrid_availability_timeout to the native process CLI (#644)"""
-
-    def test_hybrid_availability_timeout_option_exists(self):
-        option = next(opt for opt in CLI_OPTIONS if opt["name"] == "hybrid-availability-timeout")
-        assert option["type"] == "string"
-        assert option["default"] == "3000"
-
-    def test_convert_passes_hybrid_availability_timeout(self):
-        from unittest.mock import patch
-
-        from opendataloader_pdf.convert_generated import convert
-
-        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
-            convert(input_path="test.pdf", output_dir="out", hybrid_availability_timeout="60000")
-
-        args = mock_run.call_args[0][0]
-        assert "--hybrid-availability-timeout" in args
-        assert args[args.index("--hybrid-availability-timeout") + 1] == "60000"
-
-
-class TestConvertHybridTriageLog:
-    """convert() must forward hybrid_triage_log to the native process CLI (#741)"""
-
-    def test_hybrid_triage_log_option_exists(self):
-        option = next(opt for opt in CLI_OPTIONS if opt["name"] == "hybrid-triage-log")
-        assert option["type"] == "boolean"
-        assert option["default"] is False
-
-    def test_convert_passes_hybrid_triage_log(self):
-        from unittest.mock import patch
-
-        from opendataloader_pdf.convert_generated import convert
-
-        with patch("opendataloader_pdf.convert_generated.run_native", return_value="") as mock_run:
-            convert(input_path="test.pdf", output_dir="out", hybrid_triage_log=True)
-
-        assert "--hybrid-triage-log" in mock_run.call_args[0][0]
 
 
 class TestConvertFilterHiddenText:

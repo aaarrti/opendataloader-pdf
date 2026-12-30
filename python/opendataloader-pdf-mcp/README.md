@@ -6,9 +6,9 @@ Enables AI agents to convert PDFs to Markdown, JSON, HTML, and more via MCP.
 
 ## Prerequisites
 
-- Python 3.11+
-- The native OpenDataLoader PDF CLI. Set `OPENDATALOADER_PDF_BINARY` to its path
-  or place it in the `opendataloader_pdf` package directory.
+- Linux and Python 3.11+
+- The OpenDataLoader PDF shared library. Set `OPENDATALOADER_PDF_LIBRARY` to its
+  path or place `libopendataloader-pdf.so` in the `opendataloader_pdf` package directory.
 
 ## Installation
 
@@ -17,6 +17,8 @@ From this checkout, install the MCP server with the local Python wrapper:
 ```sh
 uv sync --directory python/opendataloader-pdf-mcp
 ```
+
+Run the local server with `uv run --directory python/opendataloader-pdf-mcp opendataloader-pdf-mcp`.
 
 ## Usage
 
@@ -110,7 +112,7 @@ Convert a PDF file to the specified format.
 - `format`: Output format — `json`, `text`, `html`, `markdown` (default), `markdown-with-html`, `markdown-with-images`
 - `pages`: Pages to extract (e.g., `"1,3,5-7"`)
 - `password`: Password for encrypted PDFs
-- All other [OpenDataLoader PDF options](https://opendataloader.org/docs/options) are supported
+- Other local conversion options are supported
 
 ## License
 

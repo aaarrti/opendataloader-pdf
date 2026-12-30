@@ -1,5 +1,4 @@
 # AUTO-GENERATED FROM options.json - DO NOT EDIT DIRECTLY
-# Run `npm run generate-options` to regenerate
 
 """
 CLI option definitions for opendataloader-pdf.
@@ -88,7 +87,7 @@ CLI_OPTIONS: List[Dict[str, Any]] = [
         "type": "boolean",
         "required": False,
         "default": False,
-        "description": "Use PDF structure tree (tagged PDF) for reading order and semantic structure. Output quality depends on tag quality. Takes precedence over --hybrid: when both are set on a tagged PDF, the structure tree is used and the hybrid backend is not called",
+        "description": "Use PDF structure tree (tagged PDF) for reading order and semantic structure. Output quality depends on tag quality.",
     },
     {
         "name": "table-method",
@@ -199,60 +198,6 @@ CLI_OPTIONS: List[Dict[str, Any]] = [
         "description": "Detect strikethrough text and wrap with ~~ in Markdown output or <del></del> tag in HTML output (experimental)",
     },
     {
-        "name": "hybrid",
-        "python_name": "hybrid",
-        "short_name": None,
-        "type": "string",
-        "required": False,
-        "default": "off",
-        "description": "Hybrid backend (requires a running server). Quick start: pip install \"opendataloader-pdf[hybrid]\" && opendataloader-pdf-hybrid --port 5002. For remote servers use --hybrid-url. Values: off (default), docling-fast. Ignored when --use-struct-tree is set on a tagged PDF (structure tree takes precedence)",
-    },
-    {
-        "name": "hybrid-mode",
-        "python_name": "hybrid_mode",
-        "short_name": None,
-        "type": "string",
-        "required": False,
-        "default": "auto",
-        "description": "Hybrid triage mode. Values: auto (default, dynamic triage), full (skip triage, all pages to backend)",
-    },
-    {
-        "name": "hybrid-url",
-        "python_name": "hybrid_url",
-        "short_name": None,
-        "type": "string",
-        "required": False,
-        "default": None,
-        "description": "Hybrid backend server URL (overrides default)",
-    },
-    {
-        "name": "hybrid-timeout",
-        "python_name": "hybrid_timeout",
-        "short_name": None,
-        "type": "string",
-        "required": False,
-        "default": "0",
-        "description": "Hybrid backend request timeout in milliseconds (0 = use the backend's own default). Default: 0",
-    },
-    {
-        "name": "hybrid-chunk-size",
-        "python_name": "hybrid_chunk_size",
-        "short_name": None,
-        "type": "string",
-        "required": False,
-        "default": "50",
-        "description": "Maximum number of pages to send to the hybrid backend in a single request. Large documents are split into batches of this size; smaller values increase the number of backend requests (the full PDF is re-sent per batch). Default: 50",
-    },
-    {
-        "name": "hybrid-fallback",
-        "python_name": "hybrid_fallback",
-        "short_name": None,
-        "type": "boolean",
-        "required": False,
-        "default": False,
-        "description": "Opt in to Java fallback on hybrid backend error (default: disabled)",
-    },
-    {
         "name": "to-stdout",
         "python_name": "to_stdout",
         "short_name": None,
@@ -268,7 +213,7 @@ CLI_OPTIONS: List[Dict[str, Any]] = [
         "type": "string",
         "required": False,
         "default": "1",
-        "description": "Number of worker threads for per-page processing. Default: 1 (sequential, stable). Values >1 (experimental) run pages in parallel for faster throughput; output may vary slightly on some PDFs. Capped at the number of available CPU cores. Applies to the native Java pipeline only; ignored in --hybrid mode",
+        "description": "Number of worker threads for per-page processing. Default: 1 (sequential, stable). Values >1 (experimental) run pages in parallel for faster throughput; output may vary slightly on some PDFs. Capped at the number of available CPU cores.",
     },
     {
         "name": "image-resolution",
@@ -304,25 +249,7 @@ CLI_OPTIONS: List[Dict[str, Any]] = [
         "type": "boolean",
         "required": False,
         "default": False,
-        "description": "Write the URI links of the PDF (http, https, mailto) as links in Markdown and HTML output. No links with --sanitize, or when the hybrid backend makes the text",
-    },
-    {
-        "name": "hybrid-availability-timeout",
-        "python_name": "hybrid_availability_timeout",
-        "short_name": None,
-        "type": "string",
-        "required": False,
-        "default": "3000",
-        "description": "Time in milliseconds that the availability check of the hybrid backend waits to connect, and then again for the answer. Raise it for a backend with a slow start, such as a serverless one. Default: 3000",
-    },
-    {
-        "name": "hybrid-triage-log",
-        "python_name": "hybrid_triage_log",
-        "short_name": None,
-        "type": "boolean",
-        "required": False,
-        "default": False,
-        "description": "With --hybrid, write the triage decision of each page (Java or backend, the confidence, and the signals) to triage/<name>.json in the output folder",
+        "description": "Write the URI links of the PDF (http, https, mailto) as links in Markdown and HTML output. No links with --sanitize",
     },
     {
         "name": "filter-hidden-text",
@@ -331,7 +258,7 @@ CLI_OPTIONS: List[Dict[str, Any]] = [
         "type": "string",
         "required": False,
         "default": "off",
-        "description": "Filter hidden (low-contrast) text via per-page rendering. Can also remove visible text: text on images, thin characters such as minus signs and dashes, and the OCR text of scanned pages. Values: on, off. Default: off (opt-in; expensive, runs as sequential post-processing). Applies to the native Java pipeline only; ignored with --hybrid and --use-struct-tree",
+        "description": "Filter hidden (low-contrast) text via per-page rendering. Can also remove visible text: text on images, thin characters such as minus signs and dashes, and the OCR text of scanned pages. Values: on, off. Default: off (opt-in; expensive, runs as sequential post-processing). Ignored with --use-struct-tree",
     },
 ]
 
