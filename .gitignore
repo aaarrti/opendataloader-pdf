@@ -27,6 +27,7 @@ Thumbs.db
 **/bin/
 **/.gradle/
 **/*.jar
+!/java/gradle/wrapper/gradle-wrapper.jar
 **/*.war
 **/*.ear
 **/dependency-reduced-pom.xml
