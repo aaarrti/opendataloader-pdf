@@ -13,6 +13,19 @@ native-compile *args:
 capi-compile *args:
     ./java/gradlew -p java :opendataloader-pdf-c-api:nativeCompile "$@"
 
+
+
+[script("zsh")]
+python-init:
+    cd python/opendataloader-pdf
+    uv sync --dev
+    cd ../..
+    cd python/opendataloader-pdf-mcp
+    uv sync --dev
+    cd
+    
+    
+
 # Build Python wheels with the existing Linux C API library.
 [positional-arguments]
 [script("zsh", "-eu")]
@@ -69,3 +82,19 @@ python-test *args:
     result=0
     uv run --locked --directory python/opendataloader-pdf pytest tests "$@"
     uv run --locked --directory python/opendataloader-pdf-mcp pytest tests "$@"
+
+# Remove repository-local build outputs, Python environments, and caches.
+[script("zsh", "-eu")]
+clean:
+    rm -rf -- build dist tmp temp pytest-of-*(N)
+    rm -rf -- .gradle .cache .uv-cache .pytest_cache .mypy_cache .ruff_cache __pycache__ htmlcov
+    rm -f -- .coverage .coverage.*(N)
+    rm -rf -- java/{build,target,.gradle} java/opendataloader-pdf-{cli,core,c-api}/{build,target,.gradle}
+
+    for project in python/opendataloader-pdf python/opendataloader-pdf-mcp; do
+        rm -rf -- "$project"/{build,dist,tmp,temp,.venv,.cache,.uv-cache,.eggs,htmlcov}
+        rm -rf -- "$project"/**/{__pycache__,.pytest_cache,.mypy_cache,.ruff_cache,pytest-of-*,*.egg-info}(N)
+        rm -f -- "$project"/**/{*.py[co],.coverage,.coverage.*}(N)
+    done
+
+    rm -f -- python/opendataloader-pdf/src/opendataloader_pdf/{*.so,*.so.*}(N)
