@@ -1,0 +1,1 @@
+../../../../THIRD_PARTY/licenses/BSD-3-Clause.txt

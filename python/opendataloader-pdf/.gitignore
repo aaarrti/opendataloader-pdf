@@ -6,7 +6,7 @@ build/
 # Local native library and its runtime libraries
 /src/opendataloader_pdf/*.so
 
-# Docs
-LICENSE
-NOTICE
-THIRD_PARTY/
+# Files copied by older builds
+/src/opendataloader_pdf/LICENSE
+/src/opendataloader_pdf/NOTICE
+/src/opendataloader_pdf/THIRD_PARTY/

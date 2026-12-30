@@ -13,8 +13,47 @@ native-compile *args:
 capi-compile *args:
     ./java/gradlew -p java :opendataloader-pdf-c-api:nativeCompile "$@"
 
+# Build Python wheels with the existing Linux C API library.
+[positional-arguments]
+[script("zsh", "-eu")]
+python-build output="dist/python":
+    project="$PWD/python/opendataloader-pdf"
+    mcp_project="$PWD/python/opendataloader-pdf-mcp"
+    library=${OPENDATALOADER_PDF_LIBRARY:-$PWD/java/opendataloader-pdf-c-api/build/native/nativeCompile/libopendataloader-pdf.so}
+    library=${library:a}
+    output=${1:a}
+    if [[ $OSTYPE != linux* || ! -f "$library" ]]; then
+        print -u2 -r -- "A Linux C API library is required at $library. Run just capi-compile or set OPENDATALOADER_PDF_LIBRARY."
+        exit 1
+    fi
 
+    staging=$(mktemp -d)
+    trap 'rm -rf -- "$staging"' EXIT
+    stage_project="$staging/project"
+    for source in "$project/pyproject.toml" "$project/README.md" "$project/LICENSE" "$project/NOTICE" "$project"/THIRD_PARTY/**/*(-.N) "$project"/src/**/*(-.N); do
+        case ${source:t} in
+            (*.so | *.so.*) continue ;;
+        esac
+        target="$stage_project/${source#"$project"/}"
+        mkdir -p -- "${target:h}"
+        ln -s -- "${source:A}" "$target"
+    done
 
+    module="$stage_project/src/opendataloader_pdf"
+    ln -s -- "${library:A}" "$module/libopendataloader-pdf.so"
+    for runtime in "${library:h}"/*.so*(-.N); do
+        [[ "$runtime" == "$library" || ${runtime:t} == libopendataloader-pdf.so ]] && continue
+        ln -s -- "${runtime:A}" "$module/${runtime:t}"
+    done
+
+    wheels="$staging/wheels"
+    uv build --wheel --out-dir "$wheels" "$stage_project"
+    uv build --wheel --out-dir "$wheels" "$mcp_project"
+    uv run --locked --isolated --only-group build --directory "$project" wheel tags \
+        --remove --platform-tag="linux_$(uname -m)" "$wheels"/*.whl
+    mkdir -p -- "$output"
+    mv -- "$wheels"/*.whl "$output/"
+    print -r -- "Python wheels written to $output"
 
 # Run both Python suites against the existing C API shared library.
 [positional-arguments]

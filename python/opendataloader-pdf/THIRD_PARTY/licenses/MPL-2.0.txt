@@ -1,0 +1,1 @@
+../../../../THIRD_PARTY/licenses/MPL-2.0.txt

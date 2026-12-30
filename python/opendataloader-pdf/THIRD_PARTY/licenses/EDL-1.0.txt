@@ -1,0 +1,1 @@
+../../../../THIRD_PARTY/licenses/EDL-1.0.txt

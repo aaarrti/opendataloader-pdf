@@ -1,0 +1,1 @@
+../../../../THIRD_PARTY/licenses/LICENSE-JJ2000.txt

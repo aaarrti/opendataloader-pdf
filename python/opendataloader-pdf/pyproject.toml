@@ -4,12 +4,14 @@ version = "2.7.1.dev0"
 description = "Python bindings for the OpenDataLoader PDF C API on Linux."
 readme = "README.md"
 license = "Apache-2.0"
-requires-python = ">=3.11"
+license-files = ["LICENSE", "NOTICE", "THIRD_PARTY/**"]
+requires-python = ">=3.14,<3.15"
 authors = [
     { name = "opendataloader-project", email = "open.dataloader@hancom.com" }
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: POSIX :: Linux",
 ]
 dependencies = []
@@ -31,34 +33,18 @@ opendataloader-pdf-hybrid = "opendataloader_pdf.hybrid_server:main"
 Homepage = "https://github.com/opendataloader-project/opendataloader-pdf"
 
 [build-system]
-requires = ["hatchling>=1.32.0,<2"]
-build-backend = "hatchling.build"
+requires = ["uv_build>=0.13.7,<0.14"]
+build-backend = "uv_build"
 
-# Include the license files copied by the build hook in wheels and sdists.
-[tool.hatch.build]
-artifacts = [
+[tool.uv.build-backend]
+source-exclude = [
     "src/opendataloader_pdf/LICENSE",
     "src/opendataloader_pdf/NOTICE",
     "src/opendataloader_pdf/THIRD_PARTY/**",
 ]
-exclude = [
-    "src/opendataloader_pdf/*.so",
-]
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/opendataloader_pdf"]
-
-[tool.hatch.build.targets.sdist]
-include = [
-    "src/opendataloader_pdf/**",
-    "README.md",
-    "hatch_build.py",
-]
-
-[tool.hatch.build.hooks.custom]
-path = "hatch_build.py"
 
 [dependency-groups]
+build = ["wheel>=0.46,<1"]
 dev = [
     "opendataloader-pdf[hybrid]",
     "pypdfium2>=5.13,<6",
@@ -70,19 +56,14 @@ dev = [
 
 [tool.uv]
 package = true
-# Resolve uv.lock only for Python 3.11.5 and later. soupsieve 3.0 and later
-# (beautifulsoup4 -> docling, hybrid extra) require 3.11.5. Without this, uv
-# adds a soupsieve 2.x fork for Python 3.11.0-3.11.4, and GHSA alerts flag it.
-# requires-python stays >=3.11: this changes the lock, not the package.
-#
-environments = ["python_full_version >= '3.11.5' and sys_platform == 'linux'"]
+environments = ["sys_platform == 'linux'"]
 
 [tool.black]
 line-length = 100
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py314"
 exclude = ["dist", "build"]
 
 [tool.ruff.lint]
